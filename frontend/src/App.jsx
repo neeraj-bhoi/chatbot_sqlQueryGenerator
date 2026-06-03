@@ -35,7 +35,7 @@ function App() {
 
   return (
     <main style={{ padding: 24, fontFamily: 'Arial, sans-serif', maxWidth: 800, margin: '0 auto' }}>
-      <h1>Text-to-SQL Chatbot</h1>
+      <h1>Chatbot</h1>
       <form onSubmit={handleSubmit} style={{ marginBottom: 24 }}>
         <input
           value={prompt}
