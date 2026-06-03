@@ -4,6 +4,7 @@ import { sendQuery } from './api';
 function App() {
   const [prompt, setPrompt] = useState('');
   const [sql, setSql] = useState('');
+  const [rawResponse, setRawResponse] = useState('');
   const [results, setResults] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -11,6 +12,7 @@ function App() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setSql('');
+    setRawResponse('');
     setResults([]);
     setError('');
     setLoading(true);
@@ -18,9 +20,14 @@ function App() {
     try {
       const response = await sendQuery(prompt);
       setSql(response.sql);
+      setRawResponse(response.raw_response || '');
       setResults(response.results);
     } catch (err) {
-      setError(err.response?.data?.detail || err.message || 'Request failed');
+      const data = err.response?.data;
+      const detail = data?.detail || data;
+      setError(detail?.error || detail?.detail || (typeof detail === 'string' ? detail : err.message) || 'Request failed');
+      setRawResponse(detail?.raw_response || data?.raw_response || '');
+      setSql(detail?.sql || '');
     } finally {
       setLoading(false);
     }
@@ -51,6 +58,13 @@ function App() {
         <section style={{ marginBottom: 24 }}>
           <h2>Generated SQL</h2>
           <pre style={{ background: '#f2f2f2', padding: 12, whiteSpace: 'pre-wrap' }}>{sql}</pre>
+        </section>
+      )}
+
+      {rawResponse && (
+        <section style={{ marginBottom: 24 }}>
+          <h2>Raw Model Response</h2>
+          <pre style={{ background: '#f8f8f8', padding: 12, whiteSpace: 'pre-wrap' }}>{rawResponse}</pre>
         </section>
       )}
 

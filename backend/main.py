@@ -2,9 +2,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from database import execute_select_query
+from database import execute_query
 from ollama_service import generate_sql
-from sql_validator import validate_select_query
 import re
 
 app = FastAPI()
@@ -17,9 +16,30 @@ app.add_middleware(
 )
 
 SCHEMA_TEXT = """
-Table citizens(id INT PRIMARY KEY AUTO_INCREMENT, full_name VARCHAR(200), date_of_birth DATE, address VARCHAR(300), phone VARCHAR(50), district VARCHAR(100));
-Table certificate_applications(id INT PRIMARY KEY AUTO_INCREMENT, citizen_id INT, certificate_type VARCHAR(100), status VARCHAR(100), applied_at DATETIME, approved_at DATETIME, FOREIGN KEY (citizen_id) REFERENCES citizens(id));
-Table issued_certificates(id INT PRIMARY KEY AUTO_INCREMENT, application_id INT, issue_date DATE, expiration_date DATE, details VARCHAR(400), FOREIGN KEY (application_id) REFERENCES certificate_applications(id));
+Database schema for an E-District system with citizen records, certificate applications, and issued certificates.
+
+Table citizens:
+- id INT PRIMARY KEY AUTO_INCREMENT: unique citizen identifier
+- full_name VARCHAR(200): citizen full legal name
+- date_of_birth DATE: birth date for the citizen
+- address VARCHAR(300): residential street address
+- phone VARCHAR(50): contact phone number
+- district VARCHAR(100): district or zone where the citizen resides
+
+Table certificate_applications:
+- id INT PRIMARY KEY AUTO_INCREMENT: unique application record ID
+- citizen_id INT: foreign key referencing citizens(id), linking the application to a citizen
+- certificate_type VARCHAR(100): certificate type such as 'Income', 'Residence', 'Birth', or 'Domicile'
+- status VARCHAR(100): application status values like 'Pending', 'Approved', 'Rejected', or 'Cancelled'
+- applied_at DATETIME: timestamp when the citizen submitted the application
+- approved_at DATETIME: timestamp when the application was approved, null if not approved yet
+
+Table issued_certificates:
+- id INT PRIMARY KEY AUTO_INCREMENT: unique issued certificate ID
+- application_id INT: foreign key referencing certificate_applications(id)
+- issue_date DATE: date the certificate was issued
+- expiration_date DATE: date when the certificate expires, if applicable
+- details VARCHAR(400): additional notes or details about the issued certificate
 """
 
 
@@ -29,24 +49,25 @@ class QueryRequest(BaseModel):
 
 class QueryResponse(BaseModel):
     sql: str
+    raw_response: str
     results: list[dict]
 
 
 @app.post("/api/query", response_model=QueryResponse)
 def handle_query(request: QueryRequest):
+    generated_sql = ''
+    raw_response = ''
     try:
-        generated_sql = generate_sql(request.prompt, SCHEMA_TEXT)
-        # If the model returned verbose text, try to extract the last SELECT statement
-        matches = re.findall(r"(?is)(select\b.*?;)", generated_sql)
-        if matches:
-            generated_sql = matches[-1].strip()
-        validated_sql = validate_select_query(generated_sql)
-        results = execute_select_query(validated_sql)
-        return {"sql": validated_sql, "results": results}
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        generated_sql, raw_response = generate_sql(request.prompt, SCHEMA_TEXT)
+        if not generated_sql.strip():
+            raise RuntimeError("Generated SQL is empty")
+        results = execute_query(generated_sql)
+        return {"sql": generated_sql, "raw_response": raw_response, "results": results}
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(
+            status_code=500,
+            detail={"error": str(exc), "raw_response": raw_response, "sql": generated_sql},
+        )
 
 
 if __name__ == "__main__":

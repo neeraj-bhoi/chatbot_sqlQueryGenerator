@@ -23,14 +23,16 @@ def get_connection():
     )
 
 
-def execute_select_query(query: str):
+def execute_query(query: str):
     connection = None
     cursor = None
     try:
         connection = get_connection()
         cursor = connection.cursor(dictionary=True)
         cursor.execute(query)
-        return cursor.fetchall()
+        if cursor.description is not None:
+            return cursor.fetchall()
+        return []
     except Error as exc:
         raise RuntimeError(str(exc))
     finally:
